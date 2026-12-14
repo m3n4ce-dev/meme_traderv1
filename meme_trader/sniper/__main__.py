@@ -159,16 +159,18 @@ async def _run(args, params) -> None:
 
 def _lock(path: Path, busy: str):
     """Exclusive, non-blocking lock held for the life of the process (released automatically on exit)."""
-    import fcntl
+    from ..filelock import lock_exclusive
 
     path.parent.mkdir(parents=True, exist_ok=True)
     f = path.open("a+")
     try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_exclusive(f, blocking=False)
     except OSError:
-        f.seek(0)
-        pid = f.read().strip() or "?"
         f.close()
+        try:
+            pid = path.read_text().strip() or "?"
+        except OSError:                                  # unreadable (e.g. removed meanwhile): name no pid
+            pid = "?"
         sys.exit(f"{busy} (pid {pid}; lock {path}). Stop it first.")
     f.seek(0)
     f.truncate()

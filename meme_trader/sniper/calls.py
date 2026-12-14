@@ -14,13 +14,14 @@ Files: data/calls.jsonl (the chain, append-only) and data/calls_outcomes.json (m
 """
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import secrets
 import statistics
 import time
 from pathlib import Path
+
+from ..filelock import lock_exclusive, unlock
 
 GENESIS = "0" * 64
 HORIZONS = (("5m", 300), ("1h", 3600), ("6h", 21600), ("24h", 86400))
@@ -76,7 +77,7 @@ class CallLedger:
             return rec
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)                # one writer at a time (the bot and the command line)
+            lock_exclusive(f)                            # one writer at a time (the bot and the command line)
             try:
                 if self.path.stat().st_size != self._size:
                     self._reload()                       # someone else appended: chain onto their record
@@ -88,7 +89,7 @@ class CallLedger:
                 self.records.append(rec)
                 self._size += len(line.encode())
             finally:
-                fcntl.flock(f, fcntl.LOCK_UN)
+                unlock(f)
         return rec
 
     def call(self, mint: str, symbol: str, caller: str, mcap_usd: float, price_sol: float, sol_usd: float,
